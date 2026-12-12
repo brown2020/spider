@@ -7,6 +7,17 @@ client-side: `src/components/game/GameContainer.tsx` orchestrates the loop.
 State lives in `src/stores/gameStore.ts` (Zustand). High score persists in
 `localStorage` (`spiderHighScore`) only. There is no auth and no server mutation API.
 
+## Git Workflow
+
+Commit directly to `dev` → test → promote to `main` when Steve Brown approves.
+
+- No pull requests. No feature branches.
+- Every push to `dev` must be followed by a link to the latest dev preview so Steve can test:
+  https://spiderdemo-git-dev-ignitechannel.vercel.app
+- Never promote `main` without Steve's explicit approval. Passing CI is not approval.
+- Promote by fast-forwarding `main` to the exact `dev` commit Steve tested and approved. If `dev`
+  changes, retest and get approval for the new commit.
+
 ## Commands
 
 ```bash
