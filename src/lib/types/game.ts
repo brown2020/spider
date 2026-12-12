@@ -6,13 +6,7 @@ export interface Vector2D {
 }
 
 // Prey types with different behaviors and visuals
-export type PreyType =
-  | "moth"
-  | "firefly"
-  | "beetle"
-  | "dragonfly"
-  | "butterfly"
-  | "goldenMoth";
+export type PreyType = "moth" | "firefly" | "beetle" | "dragonfly" | "butterfly" | "goldenMoth";
 
 export interface PreyConfig {
   type: PreyType;
@@ -26,12 +20,7 @@ export interface PreyConfig {
 }
 
 // Power-up types
-export type PowerUpType =
-  | "speed"
-  | "webEnergy"
-  | "magnet"
-  | "multiShot"
-  | "slowTime";
+export type PowerUpType = "speed" | "webEnergy" | "magnet" | "multiShot" | "slowTime";
 
 export interface PowerUp {
   id: string;
@@ -48,6 +37,7 @@ export interface ActivePowerUp {
 
 export interface GameState {
   mode: Mode;
+  skin: number;
   day: string;
   accent: string;
   silk: string;

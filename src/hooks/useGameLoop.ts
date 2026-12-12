@@ -12,13 +12,23 @@ const frameMs = 1000 / hunt.fps;
 const melody = [0, 7, 12, 15, 10, 7, 3, 7, -5, 2, 7, 10, 14, 10, 7, 2];
 
 export function useGameLoop() {
-  const phase = useGameStore(s => s.gameState.gamePhase);
+  const phase = useGameStore((s) => s.gameState.gamePhase);
 
   useEffect(() => {
-    const resize = () => store().setDimensions({ width: window.innerWidth, height: window.innerHeight });
+    const media = matchMedia("(any-pointer: coarse)");
+    const resize = () =>
+      store().setDimensions({
+        width: window.innerWidth,
+        height: window.innerHeight,
+        touch: navigator.maxTouchPoints > 0 || media.matches,
+      });
     resize();
+    media.addEventListener("change", resize);
     window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
+    return () => {
+      media.removeEventListener("change", resize);
+      window.removeEventListener("resize", resize);
+    };
   }, []);
 
   useEffect(() => {
@@ -37,7 +47,8 @@ export function useGameLoop() {
         if (ticks !== store().gameState.ticks && ticks % beat === 0) {
           const step = ticks / beat;
           const stride = combo >= 5 ? 1 : combo >= 2 ? 2 : 4;
-          if (step % stride === 0) playSound("music", { pitchMultiplier: 2 ** (melody[step % melody.length] / 12) });
+          if (step % stride === 0)
+            playSound("music", { pitchMultiplier: 2 ** (melody[step % melody.length] / 12) });
         }
         elapsed -= frameMs;
       }
@@ -45,7 +56,9 @@ export function useGameLoop() {
     };
     frame = requestAnimationFrame(run);
     const pause = () => store().pauseGame();
-    const onVisibility = () => { if (document.hidden) pause(); };
+    const onVisibility = () => {
+      if (document.hidden) pause();
+    };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("blur", pause);
     return () => {
@@ -66,11 +79,12 @@ export function move(x: number, y: number) {
   const { setCrawling, setDirection, setInputAxes } = store();
   setInputAxes({ x, y });
   setCrawling(!!(x || y));
-  if (x || y) setDirection(Math.abs(x) >= Math.abs(y) ? (x > 0 ? "right" : "left") : (y > 0 ? "down" : "up"));
+  if (x || y)
+    setDirection(Math.abs(x) >= Math.abs(y) ? (x > 0 ? "right" : "left") : y > 0 ? "down" : "up");
 }
 
 export function useControls() {
-  const phase = useGameStore(s => s.gameState.gamePhase);
+  const phase = useGameStore((s) => s.gameState.gamePhase);
   useEffect(() => {
     if (phase !== "playing" && phase !== "paused") return;
     const keys = new Set<string>();
@@ -88,30 +102,41 @@ export function useControls() {
       }
       if (phase !== "playing" || e.repeat || e.metaKey || e.ctrlKey) return;
       if (e.key === " " && e.target instanceof HTMLButtonElement) return;
-      if (e.key === " ") { e.preventDefault(); jumpOrDouble(); }
-      else if (e.code === "KeyF") store().pluck();
-      else { keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key); steer(); }
+      if (e.key === " ") {
+        e.preventDefault();
+        jumpOrDouble();
+      } else if (e.code === "KeyF") store().pluck();
+      else {
+        keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key);
+        steer();
+      }
     };
     const keyUp = (e: KeyboardEvent) => {
       if (keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key)) steer();
     };
     const aim = (e: PointerEvent) => {
-      if (phase === "playing" && e.pointerType !== "touch") store().setMousePosition({ x: e.clientX, y: e.clientY });
+      if (phase === "playing" && e.pointerType !== "touch")
+        store().setMousePosition({ x: e.clientX, y: e.clientY });
     };
     const release = () => {
       window.clearTimeout(hold);
       if (store().gameState.swing) store().swing(null);
     };
     const press = (e: PointerEvent) => {
-      if (phase !== "playing" || !(e.target instanceof Element) || e.target.closest("button, [data-ui], a")) return;
+      if (
+        phase !== "playing" ||
+        !(e.target instanceof Element) ||
+        e.target.closest("button, [data-ui], a")
+      )
+        return;
       const target = { x: e.clientX, y: e.clientY };
       release();
       if (e.button === 2 || e.shiftKey) return store().zipTo(target);
       if (e.button !== 0) return;
-      const before = store().webs.at(-1);
+      const before = store().webs;
       store().shootWeb(target);
       const strand = store().webs.at(-1);
-      if (strand && strand !== before && store().webs.includes(strand)) {
+      if (strand && !before.includes(strand)) {
         hold = window.setTimeout(() => {
           if (store().webs.includes(strand)) store().swing(target);
         }, hunt.swingHoldMs);

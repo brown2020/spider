@@ -8,14 +8,25 @@ const arena = { width: 800, height: 600 };
 const player = { x: 400, y: 520 };
 const { wasp, bat, boss } = THREAT_CONFIG;
 
-function step(threats: Threat[], wave: number, tick: number, spider = player, webs: Web[] = [], immune = false) {
-  return stepThreats(threats, wave, tick * 1000 / hunt.fps, arena, spider, webs, immune);
+function step(
+  threats: Threat[],
+  wave: number,
+  tick: number,
+  spider = player,
+  webs: Web[] = [],
+  immune = false,
+) {
+  return stepThreats(threats, wave, (tick * 1000) / hunt.fps, arena, spider, webs, immune);
 }
 
 function strand(id: string, endPos: Vector2D): Web {
   return {
-    id, startPos: { x: endPos.x + 40, y: endPos.y }, endPos,
-    createdAt: 0, lifetime: 6000, strength: 1,
+    id,
+    startPos: { x: endPos.x + 40, y: endPos.y },
+    endPos,
+    createdAt: 0,
+    lifetime: 6000,
+    strength: 1,
   };
 }
 
@@ -28,14 +39,14 @@ describe("night threats", () => {
         const result = step(threats, wave, tick);
         if (wave === 1 && tick < 600) assert.equal(result.threats.length, 0);
         if (wave === 1 && tick === 600) assert.equal(result.threats[0].type, "wasp");
-        if (result.threats.some(t => t.age === 0)) assert.deepEqual(step(threats, wave, tick), result);
+        if (result.threats.some((t) => t.age === 0)) assert.deepEqual(step(threats, wave, tick), result);
         threats = result.threats;
         for (const t of threats) seen.add(t.type);
       }
       assert.ok(seen.has("wasp"));
       assert.equal(seen.has("bat"), wave >= 2);
       assert.equal(seen.has("boss"), wave === 3 || wave === 6);
-      assert.equal(threats.filter(t => t.type === "boss").length, seen.has("boss") ? 1 : 0);
+      assert.equal(threats.filter((t) => t.type === "boss").length, seen.has("boss") ? 1 : 0);
     }
   });
 
@@ -56,7 +67,7 @@ describe("night threats", () => {
   });
 
   it("locks the bat's marked route, gives time to dodge and clears it after the pass", () => {
-    const spawn = step([], 2, bat.first).threats.find(t => t.type === "bat");
+    const spawn = step([], 2, bat.first).threats.find((t) => t.type === "bat");
     assert.ok(spawn && spawn.type === "bat");
     let threats = [spawn] as Threat[];
     const safe = { x: 100, y: player.y };
@@ -86,7 +97,8 @@ describe("night threats", () => {
     while (tick < boss.first + boss.cycle * 2) {
       const result = step(threats, 3, ++tick, player, [a]);
       assert.equal(result.bossDefeated, false);
-      if (result.damage === boss.damage && tick % boss.cycle === boss.first + bat.warning + bat.dive) passes++;
+      if (result.damage === boss.damage && tick % boss.cycle === boss.first + bat.warning + bat.dive)
+        passes++;
       threats = result.threats;
     }
     assert.equal(passes, 2);
@@ -100,7 +112,7 @@ describe("night threats", () => {
     while (tick < waveTicks - 1) {
       const result = step(threats, 3, ++tick);
       assert.equal(result.bossDefeated, false);
-      assert.ok(!result.threats.some(t => t.type === "boss"));
+      assert.ok(!result.threats.some((t) => t.type === "boss"));
       threats = result.threats;
     }
   });

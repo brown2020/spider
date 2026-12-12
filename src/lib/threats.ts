@@ -117,9 +117,10 @@ export function stepThreats(
       dangerous = elapsed > 0 && elapsed < swoopTicks;
       let position = elapsed <= 0 ? origin : destination;
       if (dangerous) {
-        position = elapsed <= bat.dive
-          ? swoop(origin, target, elapsed / bat.dive)
-          : swoop(destination, target, (swoopTicks - elapsed) / bat.dive);
+        position =
+          elapsed <= bat.dive
+            ? swoop(origin, target, elapsed / bat.dive)
+            : swoop(destination, target, (swoopTicks - elapsed) / bat.dive);
       }
       updated = { ...threat, age, position };
 
@@ -170,8 +171,11 @@ export function stepThreats(
   const bossWave = boss.waves.includes(wave);
   const spawnBoss = bossWave && tick === boss.first;
   const batInterval = bossWave ? bat.bossWaveInterval : bat.interval;
-  const spawnBat = wave >= 2 && tick >= bat.first && (tick - bat.first) % batInterval === 0
-    && tick + bat.warning + swoopTicks <= waveTicks;
+  const spawnBat =
+    wave >= 2 &&
+    tick >= bat.first &&
+    (tick - bat.first) % batInterval === 0 &&
+    tick + bat.warning + swoopTicks <= waveTicks;
   if (spawnBoss || spawnBat) {
     const type = spawnBoss ? "boss" : "bat";
     // Keep the smaller bat visible even when the boss rests on the same side.

@@ -4,12 +4,16 @@ import { distance, touchesWeb } from "./silk";
 import type { GameState, Prey, Web } from "./types/game";
 
 export function stepFlock(
-  preyList: Prey[], webs: Web[], game: GameState, dimensions: { width: number; height: number },
-  frameTime: number, random: () => number
+  preyList: Prey[],
+  webs: Web[],
+  game: GameState,
+  dimensions: { width: number; height: number },
+  frameTime: number,
+  random: () => number,
 ) {
   const { left, right, top, bottom } = bounds(dimensions);
-  const magnet = game.activePowerUps.some(p => p.type === "magnet");
-  const slow = game.slowUntil > frameTime || game.activePowerUps.some(p => p.type === "slowTime");
+  const magnet = game.activePowerUps.some((p) => p.type === "magnet");
+  const slow = game.slowUntil > frameTime || game.activePowerUps.some((p) => p.type === "slowTime");
   const scale = slow ? GAME_CONFIG.powerUp.effects.slowTime : 1;
   const venom = game.upgrades.includes("venom");
   const hits: Prey[] = [];
@@ -18,11 +22,18 @@ export function stepFlock(
     const gap = distance(game.position, position) || 1;
     const dx = (game.position.x - position.x) / gap;
     const dy = (game.position.y - position.y) / gap;
-    if (prey.reeling || (venom && prey.isTrapped && frameTime - (prey.trapTime ?? frameTime) >= hunt.venomDelay)) {
+    if (
+      prey.reeling ||
+      (venom && prey.isTrapped && frameTime - (prey.trapTime ?? frameTime) >= hunt.venomDelay)
+    ) {
       const step = Math.min(gap, hunt.reelSpeed);
-      return { ...prey, reeling: true, position: { x: position.x + dx * step, y: position.y + dy * step } };
+      return {
+        ...prey,
+        reeling: true,
+        position: { x: position.x + dx * step, y: position.y + dy * step },
+      };
     }
-    if (prey.isTrapped && webs.some(w => w.id === prey.webId)) return prey;
+    if (prey.isTrapped && webs.some((w) => w.id === prey.webId)) return prey;
 
     const config = PREY_TYPES[type];
     const speed = config.baseSpeed * (1 + (game.difficulty - 1) * GAME_CONFIG.difficulty.preySpeedBonus);
@@ -36,7 +47,9 @@ export function stepFlock(
     if (magnet && gap < GAME_CONFIG.powerUp.effects.magnet) {
       vx = dx * speed * 2;
       vy = dy * speed * 2;
-    } else if (gap < (learning ? GAME_CONFIG.prey.fleeRadiusWhenLearning : GAME_CONFIG.prey.fleeRadius)) {
+    } else if (
+      gap < (learning ? GAME_CONFIG.prey.fleeRadiusWhenLearning : GAME_CONFIG.prey.fleeRadius)
+    ) {
       vx = -dx * speed * 1.8;
       vy = -dy * speed * 1.8;
     } else if (learning && type === "moth") {
@@ -47,11 +60,16 @@ export function stepFlock(
     const x = position.x + vx * scale;
     const y = position.y + vy * scale;
     const next = { x: Math.max(left, Math.min(right, x)), y: Math.max(top, Math.min(bottom, y)) };
-    const web = webs.find(w => touchesWeb(next, w) || touchesWeb(position, w));
+    const web = webs.find((w) => touchesWeb(next, w) || touchesWeb(position, w));
     const moved: Prey = {
-      ...prey, position: next, isTrapped: !!web, webId: web?.id, trapTime: web ? frameTime : undefined,
+      ...prey,
+      position: next,
+      isTrapped: !!web,
+      webId: web?.id,
+      trapTime: web ? frameTime : undefined,
       velocity: { x: x === next.x ? vx : -vx, y: y === next.y ? vy : -vy },
-      angle: prey.angle + 0.1, wingPhase: prey.wingPhase + 0.2,
+      angle: prey.angle + 0.1,
+      wingPhase: prey.wingPhase + 0.2,
     };
     if (web) hits.push(moved);
     return moved;
@@ -60,8 +78,10 @@ export function stepFlock(
   const links: Web[] = [];
   if (game.upgrades.includes("chain")) {
     for (const hit of hits) {
-      const target = flock.find(p => !p.isTrapped && !p.reeling && distance(hit.position, p.position) < hunt.chainRange);
-      const source = webs.find(w => w.id === hit.webId);
+      const target = flock.find(
+        (p) => !p.isTrapped && !p.reeling && distance(hit.position, p.position) < hunt.chainRange,
+      );
+      const source = webs.find((w) => w.id === hit.webId);
       if (!target || !source) continue;
       const id = `${source.id}-${target.id}`;
       links.push({ ...source, id, startPos: hit.position, endPos: target.position });

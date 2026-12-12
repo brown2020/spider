@@ -21,9 +21,13 @@ function side({ startPos: a, endPos: b }: Web, p: Vector2D) {
 }
 
 function linked(a: Web, b: Web) {
-  return touchesWeb(a.startPos, b) || touchesWeb(a.endPos, b) ||
-    touchesWeb(b.startPos, a) || touchesWeb(b.endPos, a) ||
-    (side(a, b.startPos) * side(a, b.endPos) < 0 && side(b, a.startPos) * side(b, a.endPos) < 0);
+  return (
+    touchesWeb(a.startPos, b) ||
+    touchesWeb(a.endPos, b) ||
+    touchesWeb(b.startPos, a) ||
+    touchesWeb(b.endPos, a) ||
+    (side(a, b.startPos) * side(a, b.endPos) < 0 && side(b, a.startPos) * side(b, a.endPos) < 0)
+  );
 }
 
 /** A pluck travels through every junction, but never jumps across empty air. */
@@ -34,17 +38,27 @@ export function network(webs: Web[], root: Web) {
       if (!connected.has(web) && linked(web, strand)) connected.add(web);
     }
   }
-  return new Set(Array.from(connected, w => w.id));
+  return new Set(Array.from(connected, (w) => w.id));
 }
 
-export function swingStep(position: Vector2D, velocity: Vector2D, anchor: Vector2D, length: number, steer: number) {
+export function swingStep(
+  position: Vector2D,
+  velocity: Vector2D,
+  anchor: Vector2D,
+  length: number,
+  steer: number,
+) {
   const vx = velocity.x + steer * hunt.swingPull;
   const vy = velocity.y + GAME_CONFIG.physics.gravity;
   const dx = position.x + vx - anchor.x;
   const dy = position.y + vy - anchor.y;
   const r = Math.hypot(dx, dy) || 1;
-  if (r < length) return { x: vx, y: vy };
-  // Project onto the tangent, keeping momentum when the player lets go.
-  const tangent = Math.min(hunt.swingSpeed, Math.max(-hunt.swingSpeed, (vy * dx - vx * dy) / r));
-  return { x: -dy / r * tangent, y: dx / r * tangent };
+  // Retract a little at a time so a cast from the ground lifts the spider.
+  // Constrain the predicted point to the rope, retaining tangential velocity.
+  const radius = Math.max(length * hunt.swingLength, distance(position, anchor) - hunt.swingReel);
+  const fraction = Math.min(1, radius / r);
+  const x = anchor.x + dx * fraction - position.x;
+  const y = anchor.y + dy * fraction - position.y;
+  const scale = Math.min(1, hunt.swingSpeed / (Math.hypot(x, y) || 1));
+  return { x: x * scale, y: y * scale };
 }
