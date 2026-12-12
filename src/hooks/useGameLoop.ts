@@ -1,241 +1,162 @@
-'use client';
+"use client";
 
-import { useEffect, useRef, useCallback } from 'react';
-import { useGameStore } from '@/stores/gameStore';
-import { GAME_CONFIG } from '@/lib/constants/gameConfig';
-import { axesFromKeys, isShiftHeld } from '@/lib/inputAxes';
+import { useEffect } from "react";
+import { GAME_CONFIG } from "@/lib/constants/gameConfig";
+import { hunt } from "@/lib/hunt";
+import { axesFromKeys, isShiftHeld } from "@/lib/inputAxes";
+import { playSound } from "@/lib/utils/sound";
+import { useGameStore } from "@/stores/gameStore";
+
+const store = useGameStore.getState;
+const frameMs = 1000 / hunt.fps;
+const melody = [0, 7, 12, 15, 10, 7, 3, 7, -5, 2, 7, 10, 14, 10, 7, 2];
 
 export function useGameLoop() {
-  const gamePhase = useGameStore((state) => state.gameState.gamePhase);
-  const difficulty = useGameStore((state) => state.gameState.difficulty);
-  const tick = useGameStore((state) => state.tick);
-  const spawnPrey = useGameStore((state) => state.spawnPrey);
-  const setDimensions = useGameStore((state) => state.setDimensions);
-  
-  const frameRef = useRef<number>(0);
-  const lastSpawnTime = useRef<number>(0);
-  
-  // Handle window resize
+  const phase = useGameStore((s) => s.gameState.gamePhase);
+
   useEffect(() => {
-    const handleResize = () => {
-      setDimensions({
+    const media = matchMedia("(any-pointer: coarse)");
+    const resize = () =>
+      store().setDimensions({
         width: window.innerWidth,
         height: window.innerHeight,
+        touch: navigator.maxTouchPoints > 0 || media.matches,
       });
-    };
-    
-    handleResize();
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, [setDimensions]);
-  
-  // Main game loop
-  useEffect(() => {
-    if (gamePhase !== 'playing') {
-      if (frameRef.current) {
-        cancelAnimationFrame(frameRef.current);
-      }
-      return;
-    }
-    
-    let lastTime = performance.now();
-    const targetFPS = 60;
-    const frameTime = 1000 / targetFPS;
-    
-    const loop = (currentTime: number) => {
-      const deltaTime = currentTime - lastTime;
-      
-      if (deltaTime >= frameTime) {
-        // Run game tick
-        tick();
-        
-        // Spawn prey at intervals based on difficulty. Slow-mo lengthens the interval.
-        const slowScale = useGameStore
-          .getState()
-          .gameState.activePowerUps.some((powerUp) => powerUp.type === 'slowTime')
-          ? GAME_CONFIG.powerUp.effects.slowTime
-          : 1;
-        const spawnInterval =
-          Math.max(
-            GAME_CONFIG.prey.minSpawnRate,
-            GAME_CONFIG.prey.baseSpawnRate / (1 + (difficulty - 1) * GAME_CONFIG.difficulty.spawnRateBonus)
-          ) / (slowScale > 0 ? slowScale : 1);
-        
-        if (currentTime - lastSpawnTime.current >= spawnInterval) {
-          spawnPrey();
-          lastSpawnTime.current = currentTime;
-        }
-        
-        lastTime = currentTime - (deltaTime % frameTime);
-      }
-      
-      frameRef.current = requestAnimationFrame(loop);
-    };
-    
-    frameRef.current = requestAnimationFrame(loop);
-    
+    resize();
+    media.addEventListener("change", resize);
+    window.addEventListener("resize", resize);
     return () => {
-      if (frameRef.current) {
-        cancelAnimationFrame(frameRef.current);
-      }
+      media.removeEventListener("change", resize);
+      window.removeEventListener("resize", resize);
     };
-  }, [gamePhase, difficulty, tick, spawnPrey]);
+  }, []);
+
+  useEffect(() => {
+    if (phase !== "playing") return;
+    let last = performance.now();
+    let elapsed = 0;
+    let frame: number;
+    const run = (time: number) => {
+      elapsed += Math.min(time - last, hunt.maxCatchUpSteps * frameMs);
+      last = time;
+      while (elapsed >= frameMs) {
+        const { ticks, combo } = store().gameState;
+        store().tick();
+        if (store().gameState.gamePhase !== "playing") return;
+        const beat = hunt.fps / 4;
+        if (ticks !== store().gameState.ticks && ticks % beat === 0) {
+          const step = ticks / beat;
+          const stride = combo >= 5 ? 1 : combo >= 2 ? 2 : 4;
+          if (step % stride === 0)
+            playSound("music", { pitchMultiplier: 2 ** (melody[step % melody.length] / 12) });
+        }
+        elapsed -= frameMs;
+      }
+      frame = requestAnimationFrame(run);
+    };
+    frame = requestAnimationFrame(run);
+    const pause = () => store().pauseGame();
+    const onVisibility = () => {
+      if (document.hidden) pause();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("blur", pause);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("blur", pause);
+    };
+  }, [phase]);
+}
+
+export function jumpOrDouble() {
+  const { gameState, jump, doubleJump } = store();
+  if (gameState.isJumping) doubleJump();
+  else jump();
+}
+
+export function move(x: number, y: number) {
+  const { setCrawling, setDirection, setInputAxes } = store();
+  setInputAxes({ x, y });
+  setCrawling(!!(x || y));
+  if (x || y)
+    setDirection(Math.abs(x) >= Math.abs(y) ? (x > 0 ? "right" : "left") : y > 0 ? "down" : "up");
 }
 
 export function useControls() {
-  const gamePhase = useGameStore((state) => state.gameState.gamePhase);
-  const setDirection = useGameStore((state) => state.setDirection);
-  const setCrawling = useGameStore((state) => state.setCrawling);
-  const jump = useGameStore((state) => state.jump);
-  const doubleJump = useGameStore((state) => state.doubleJump);
-  const shootWeb = useGameStore((state) => state.shootWeb);
-  const zipTo = useGameStore((state) => state.zipTo);
-  const pauseGame = useGameStore((state) => state.pauseGame);
-  const resumeGame = useGameStore((state) => state.resumeGame);
-  const setMousePosition = useGameStore((state) => state.setMousePosition);
-  const setInputAxes = useGameStore((state) => state.setInputAxes);
-
-  const keysPressed = useRef<Set<string>>(new Set());
-
-  const publishAxes = useCallback((running: boolean) => {
-    const speed = running ? GAME_CONFIG.spider.runSpeed : GAME_CONFIG.spider.baseSpeed;
-    const axes = axesFromKeys(keysPressed.current, speed);
-    setInputAxes(axes);
-    if (axes.x === 0 && axes.y === 0) {
-      setCrawling(false);
-      return;
-    }
-    setCrawling(true);
-    if (Math.abs(axes.x) >= Math.abs(axes.y)) {
-      setDirection(axes.x >= 0 ? 'right' : 'left');
-    } else {
-      setDirection(axes.y > 0 ? 'down' : 'up');
-    }
-  }, [setCrawling, setDirection, setInputAxes]);
-
-  // Drop held keys when the round is no longer live so resume does not keep moving.
+  const phase = useGameStore((s) => s.gameState.gamePhase);
   useEffect(() => {
-    if (gamePhase === 'playing') return;
-    keysPressed.current.clear();
-    setInputAxes({ x: 0, y: 0 });
-    setCrawling(false);
-  }, [gamePhase, setCrawling, setInputAxes]);
-
-  // Keyboard controls
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (gamePhase === 'playing') pauseGame();
-        else if (gamePhase === 'paused') resumeGame();
+    if (phase !== "playing" && phase !== "paused") return;
+    const keys = new Set<string>();
+    let hold: number | undefined;
+    const steer = () => {
+      const speed = isShiftHeld(keys) ? GAME_CONFIG.spider.runSpeed : GAME_CONFIG.spider.baseSpeed;
+      const axes = axesFromKeys(keys, speed);
+      move(axes.x, axes.y);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.repeat) {
+        if (phase === "playing") store().pauseGame();
+        else store().resumeGame();
         return;
       }
-      if (gamePhase !== 'playing') return;
-
-      const wasPressed = keysPressed.current.has(e.key);
-      keysPressed.current.add(e.key);
-
-      if (e.key === ' ') {
+      if (phase !== "playing" || e.repeat || e.metaKey || e.ctrlKey) return;
+      if (e.key === " " && e.target instanceof HTMLButtonElement) return;
+      if (e.key === " ") {
         e.preventDefault();
-        if (!wasPressed) {
-          const state = useGameStore.getState().gameState;
-          if (state.isJumping && state.canDoubleJump) {
-            doubleJump();
-          } else if (!state.isJumping) {
-            jump();
-          }
-        }
+        jumpOrDouble();
+      } else if (e.code === "KeyF") store().pluck();
+      else {
+        keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key);
+        steer();
+      }
+    };
+    const keyUp = (e: KeyboardEvent) => {
+      if (keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key)) steer();
+    };
+    const aim = (e: PointerEvent) => {
+      if (phase === "playing" && e.pointerType !== "touch")
+        store().setMousePosition({ x: e.clientX, y: e.clientY });
+    };
+    const release = () => {
+      window.clearTimeout(hold);
+      if (store().gameState.swing) store().swing(null);
+    };
+    const press = (e: PointerEvent) => {
+      if (
+        phase !== "playing" ||
+        !(e.target instanceof Element) ||
+        e.target.closest("button, [data-ui], a")
+      )
         return;
+      const target = { x: e.clientX, y: e.clientY };
+      release();
+      if (e.button === 2 || e.shiftKey) return store().zipTo(target);
+      if (e.button !== 0) return;
+      const before = store().webs;
+      store().shootWeb(target);
+      const strand = store().webs.at(-1);
+      if (strand && !before.includes(strand)) {
+        hold = window.setTimeout(() => {
+          if (store().webs.includes(strand)) store().swing(target);
+        }, hunt.swingHoldMs);
       }
-
-      publishAxes(isShiftHeld(keysPressed.current));
     };
-
-    const handleKeyUp = (e: KeyboardEvent) => {
-      keysPressed.current.delete(e.key);
-      if (gamePhase !== 'playing') return;
-      publishAxes(isShiftHeld(keysPressed.current));
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('keyup', handleKeyUp);
-
+    window.addEventListener("keydown", key);
+    window.addEventListener("keyup", keyUp);
+    window.addEventListener("pointermove", aim);
+    window.addEventListener("pointerdown", press);
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
     return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('keyup', handleKeyUp);
+      release();
+      move(0, 0);
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("keyup", keyUp);
+      window.removeEventListener("pointermove", aim);
+      window.removeEventListener("pointerdown", press);
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
     };
-  }, [gamePhase, publishAxes, jump, doubleJump, pauseGame, resumeGame]);
-  
-  // Mouse controls
-  useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
-      setMousePosition({ x: e.clientX, y: e.clientY });
-    };
-    
-    // Check if click is on a UI element that should block web shooting
-    const isUIElement = (target: EventTarget | null): boolean => {
-      if (!target || !(target instanceof HTMLElement)) return false;
-      
-      // Check if the target or any parent is a UI element
-      let element: HTMLElement | null = target;
-      while (element) {
-        // Check for common UI indicators
-        const tagName = element.tagName.toLowerCase();
-        if (
-          tagName === 'button' ||
-          tagName === 'input' ||
-          tagName === 'select' ||
-          tagName === 'textarea' ||
-          element.hasAttribute('data-ui') ||
-          element.classList.contains('pointer-events-auto') ||
-          element.classList.contains('game-ui') ||
-          element.classList.contains('glass-panel') ||
-          element.classList.contains('glass-panel-light') ||
-          element.getAttribute('role') === 'button' ||
-          element.getAttribute('role') === 'dialog' ||
-          // Check if clickable (has click handler indicator)
-          element.style.cursor === 'pointer' ||
-          window.getComputedStyle(element).cursor === 'pointer'
-        ) {
-          return true;
-        }
-        element = element.parentElement;
-      }
-      return false;
-    };
-    
-    const handleMouseDown = (e: MouseEvent) => {
-      if (gamePhase !== 'playing') return;
-      
-      // Skip if clicking on UI elements
-      if (isUIElement(e.target)) return;
-      
-      // Right click or Shift+Click for Zip
-      if (e.button === 2 || (e.button === 0 && e.shiftKey)) {
-        e.preventDefault();
-        zipTo({ x: e.clientX, y: e.clientY });
-        return;
-      }
-      
-      // Left click for Web Shot
-      if (e.button === 0) {
-        shootWeb({ x: e.clientX, y: e.clientY });
-      }
-    };
-    
-    const handleContextMenu = (e: MouseEvent) => {
-      e.preventDefault();
-    };
-    
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mousedown', handleMouseDown);
-    window.addEventListener('contextmenu', handleContextMenu);
-    
-    return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mousedown', handleMouseDown);
-      window.removeEventListener('contextmenu', handleContextMenu);
-    };
-  }, [gamePhase, setMousePosition, shootWeb, zipTo]);
+  }, [phase]);
 }
-
-

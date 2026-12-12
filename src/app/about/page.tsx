@@ -11,14 +11,15 @@ export default function AboutPage() {
       <h1 className="text-3xl font-bold mb-4 text-white">About Spider</h1>
       <p className="mb-4 text-slate-300 leading-relaxed">
         Spider is a client-side web hunting arcade game. Spin webs, zip across
-        the night sky, catch prey, and chase combos. Progress (high score) is
+        the night sky, catch prey, and chase combos. Scores and the journal are
         stored only in your browser via localStorage — there is no account or
         server scoreboard.
       </p>
       <ul className="list-disc pl-6 mb-6 space-y-2 text-slate-400">
-        <li>Desktop: WASD / arrows, Space jump, click web, right-click zip</li>
-        <li>Mobile: virtual joystick and action buttons</li>
-        <li>No authentication; Auth UX is not applicable</li>
+        <li>Survive six waves until dawn, play the daily seed or relax in Zen.</li>
+        <li>Click or tap to weave, hold to swing, then tap a trapped bug to pluck the net.</li>
+        <li>Desktop: WASD / arrows, Space jump, F pluck, right-click zip.</li>
+        <li>Touch: joystick and Jump, Web, Zip and Pluck buttons.</li>
       </ul>
       <Link
         href="/"

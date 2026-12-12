@@ -1,0 +1,57 @@
+.sprite {
+  --stride: 2.4s;
+  --swing: 4deg;
+  --bend: 8deg;
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.running {
+  --stride: 0.38s;
+  --swing: 11deg;
+  --bend: 19deg;
+}
+
+.hip {
+  animation: swing var(--stride) steps(5) infinite;
+}
+
+.knee {
+  transform-origin: 0 0;
+  animation: bend var(--stride) steps(5) infinite;
+}
+
+.alternate,
+.alternate .knee {
+  animation-delay: calc(var(--stride) / -2);
+}
+
+.eyes {
+  transform-origin: 32px 22px;
+  animation: blink 5.2s steps(3) infinite;
+}
+
+.paused g {
+  animation-play-state: paused;
+}
+
+@keyframes swing {
+  0%, 100% { transform: rotate(calc(-1 * var(--swing))); }
+  50% { transform: rotate(var(--swing)); }
+}
+
+@keyframes bend {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(var(--bend)); }
+  75% { transform: rotate(calc(-1 * var(--bend))); }
+}
+
+@keyframes blink {
+  0%, 72%, 75%, 100% { transform: scaleY(1); }
+  73.5% { transform: scaleY(0.08); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sprite g { animation: none; }
+}

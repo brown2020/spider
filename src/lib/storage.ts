@@ -29,11 +29,11 @@ export function writeStorageItem(key: string, value: string): void {
   }
 }
 
-export function readStoredHighScore(): number {
-  return parseStoredHighScore(readStorageItem("spiderHighScore"));
+export function readStoredHighScore(key = "spiderHighScore"): number {
+  return parseStoredHighScore(readStorageItem(key));
 }
 
-export function writeStoredHighScore(score: number): void {
+export function writeStoredHighScore(score: number, key = "spiderHighScore"): void {
   if (!Number.isFinite(score) || score < 0) return;
-  writeStorageItem("spiderHighScore", String(Math.floor(score)));
+  writeStorageItem(key, String(Math.floor(score)));
 }

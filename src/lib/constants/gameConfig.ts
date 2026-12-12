@@ -2,6 +2,40 @@
 import { PreyConfig, PreyType } from "../types/game";
 
 export const GAME_CONFIG = {
+  hunt: {
+    fps: 60,
+    maxCatchUpSteps: 6,
+    waves: 6,
+    waveSeconds: 30,
+    full: 100,
+    drainPerSecond: 3,
+    extraDrainPerWave: 1.4,
+    meal: 12,
+    goldenMeal: 42,
+    hurtMs: 1600,
+    bossBonus: 3000,
+    openingPrey: 5,
+    ceiling: 100,
+    edge: 36,
+    touchBottom: 172,
+    touchCeiling: 138,
+    stormWave: 4,
+    stormLifetime: 2800,
+    silkBonus: 2,
+    silkRefund: 12,
+    reelSpeed: 32,
+    chainRange: 180,
+    venomDelay: 1800,
+    helperInterval: 4500,
+    timeWeaverMs: 1200,
+    widowThreshold: 35,
+    rampageMs: 5000,
+    swingHoldMs: 220,
+    swingReel: 5,
+    swingLength: 0.68,
+    swingPull: 0.65,
+    swingSpeed: 21,
+  },
   spider: {
     baseSpeed: 6,
     runSpeed: 10,
@@ -19,9 +53,7 @@ export const GAME_CONFIG = {
     maxFallSpeed: 15,
     groundHeight: 80,
     jumpVelocity: -14,
-    zipSpeed: 28,
-    zipDrag: 0.94,
-    zipStopThreshold: 1, // Min velocity to stop zipping
+    zipSpeed: 38,
     minZipDistance: 20,
   },
   web: {
@@ -34,26 +66,26 @@ export const GAME_CONFIG = {
     nodeSpacing: 80, // Spacing between decorative web nodes
     energy: {
       max: 100,
-      regenRate: 0.15,
-      shootCost: 18,
+      regenRate: 0.36,
+      shootCost: 14,
       zipCost: 12,
     },
   },
   prey: {
-    baseSpawnRate: 2500,
-    minSpawnRate: 800,
+    baseSpawnRate: 1050,
+    minSpawnRate: 540,
     maxOnScreen: 15,
     fleeRadius: 180,
     trapSlowdown: 0.35,
-    spawnEdgeOffset: 20, // How far off-screen prey spawns
+    fleeRadiusWhenLearning: 65,
   },
   combo: {
     duration: 3000, // ms to maintain combo
-    multiplierCap: 10,
-    bonusPerLevel: 50,
+    multiplierCap: 20,
+    bonusPerLevel: 10,
   },
   difficulty: {
-    scaleRate: 0.0001, // Per point scored
+    scaleRate: 0.00002, // Per point scored
     maxMultiplier: 3,
     preySpeedBonus: 0.3, // Per difficulty level
     spawnRateBonus: 0.2,
@@ -79,7 +111,8 @@ export const GAME_CONFIG = {
   },
   effects: {
     screenShakeDuration: 200,
-    scorePopupDuration: 1500,
+    scorePopupDuration: 950,
+    groupCatchMs: 350,
     freezeFrameDuration: 80,
     screenFlashDuration: 150,
     catchAnticipationRadius: 80,
