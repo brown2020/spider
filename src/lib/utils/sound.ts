@@ -12,6 +12,7 @@ export function sanitizeVolume(raw: string | null | undefined): number {
 }
 
 type SoundType = 
+  | 'music'
   | 'jump'
   | 'webShoot'
   | 'webHit'
@@ -33,6 +34,14 @@ interface SoundConfig {
 }
 
 const SOUND_CONFIGS: Record<SoundType, SoundConfig> = {
+  music: {
+    frequency: 146.83,
+    duration: 1.4,
+    type: 'sine',
+    attack: 0.08,
+    decay: 1.3,
+    volume: 0.055,
+  },
   jump: {
     frequency: 200,
     duration: 0.15,

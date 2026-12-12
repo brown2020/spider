@@ -12,6 +12,7 @@
     "doctor": "npx -y react-doctor@latest . --verbose --yes"
   },
   "dependencies": {
+    "@fontsource/press-start-2p": "^5.3.1",
     "next": "^16.5.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
