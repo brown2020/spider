@@ -1,81 +1,52 @@
 "use client";
 
-import { memo, useMemo, useState, useEffect } from "react";
+import { memo, useEffect, useRef } from "react";
 import { useGameStore } from "@/stores/gameStore";
-import { ShootingStar } from "./environmentData";
-import { EnvironmentScene } from "./EnvironmentScene";
+import { fireflies, stars } from "./environmentData";
+import styles from "./Environment.module.css";
 
 interface EnvironmentProps {
   dimensions: { width: number; height: number };
 }
 
-type TimedStar = ShootingStar & { expiresAt: number };
-
 const Environment = memo(function Environment({ dimensions }: EnvironmentProps) {
-  const [shootingStars, setShootingStars] = useState<TimedStar[]>([]);
+  const scene = useRef<HTMLDivElement>(null);
+  const menu = useGameStore((state) => state.gameState.gamePhase === "menu");
+  const { width, height } = dimensions;
 
-  const spiderPosition = useGameStore((state) => state.gameState.position);
-  const combo = useGameStore((state) => state.gameState.combo);
-
-  const parallaxOffset = useMemo(() => {
-    const centerX = dimensions.width / 2;
-    const centerY = dimensions.height / 2;
-    const offsetX = (spiderPosition.x - centerX) / centerX;
-    const offsetY = (spiderPosition.y - centerY) / centerY;
-    return { x: offsetX, y: offsetY };
-  }, [spiderPosition.x, spiderPosition.y, dimensions.width, dimensions.height]);
-
+  // Move the painted layers without re-rendering the scene on every game tick.
   useEffect(() => {
-    const spawnShootingStar = () => {
-      const id = Date.now() + Math.random();
-      const newStar: TimedStar = {
-        id,
-        startX: Math.random() * 60 + 10,
-        startY: Math.random() * 30 + 5,
-        angle: Math.random() * 30 + 30,
-        speed: Math.random() * 2 + 3,
-        length: Math.random() * 80 + 60,
-        expiresAt: Date.now() + 2000,
-      };
-      setShootingStars((prev) => [
-        ...prev.filter((s) => s.expiresAt > Date.now()),
-        newStar,
-      ]);
+    const root = scene.current;
+    if (!root || !width || !height) return;
+
+    const pan = ({ x, y }: { x: number; y: number }) => {
+      root.style.setProperty("--pan-x", `${Math.max(-1, Math.min(1, 1 - 2 * x / width))}%`);
+      root.style.setProperty("--pan-y", `${Math.max(-1, Math.min(1, 1 - 2 * y / height))}%`);
     };
 
-    const baseChance = 0.3;
-    const comboBonus = Math.min(combo * 0.05, 0.4);
-    const spawnChance = baseChance + comboBonus;
+    if (menu) {
+      pan({ x: width / 2, y: height / 2 });
+      const follow = (event: PointerEvent) => pan({ x: event.clientX, y: event.clientY });
+      window.addEventListener("pointermove", follow);
+      return () => window.removeEventListener("pointermove", follow);
+    }
 
-    const interval = setInterval(() => {
-      if (Math.random() < spawnChance) {
-        spawnShootingStar();
-        if (combo >= 5 && Math.random() < 0.5) {
-          spawnShootingStar();
-        }
-      }
-      setShootingStars((prev) => prev.filter((s) => s.expiresAt > Date.now()));
-    }, combo >= 5 ? 2000 : 3000);
-
-    return () => clearInterval(interval);
-  }, [combo]);
-
-  const visibleStars = useMemo(
-    () =>
-      shootingStars.map(({ expiresAt, ...star }) => {
-        void expiresAt;
-        return star;
-      }),
-    [shootingStars]
-  );
+    return useGameStore.subscribe((state) => state.gameState.position, pan, {
+      fireImmediately: true,
+    });
+  }, [width, height, menu]);
 
   return (
-    <EnvironmentScene
-      dimensions={dimensions}
-      parallaxOffset={parallaxOffset}
-      shootingStars={visibleStars}
-      combo={combo}
-    />
+    <div ref={scene} aria-hidden="true" className={styles.scene} data-menu={menu}>
+      {stars.map(({ id, style }) => <i key={id} className={styles.star} style={style} />)}
+      <div className={styles.moon} />
+      <div className={styles.peaks} />
+      <div className={styles.mist} />
+      <div className={styles.pines} />
+      <div className={styles.boughs} />
+      <div className={styles.moss} />
+      {fireflies.map(({ id, style }) => <i key={id} className={styles.firefly} style={style} />)}
+    </div>
   );
 });
 

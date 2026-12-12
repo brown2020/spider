@@ -1,0 +1,154 @@
+.scene {
+  --pan-x: 0%;
+  --pan-y: 0%;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  image-rendering: pixelated;
+  background: #10113c url("/forest-sky.webp") center / 100% 100% no-repeat;
+}
+
+.scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #060825;
+  opacity: 0;
+  transition: opacity 450ms;
+}
+
+.scene[data-menu="false"]::after {
+  opacity: 0.32;
+}
+
+.moon {
+  position: absolute;
+  left: 77%;
+  top: 24%;
+  /* The lunar disc occupies 59 of 168 pixels; the rest is transparent bloom. */
+  width: min(47vh, 28vw);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  background: url("/forest-moon.webp") center / contain no-repeat;
+}
+
+.peaks,
+.pines,
+.boughs,
+.moss {
+  position: absolute;
+  inset: -1.25%;
+  background: center / 100% 100% no-repeat;
+  transform: translate(calc(var(--pan-x) * var(--depth)), calc(var(--pan-y) * var(--depth)));
+  transition: transform 400ms ease-out;
+}
+
+.peaks {
+  --depth: 0.2;
+  background-image: url("/forest-peaks.webp");
+}
+
+.pines {
+  --depth: 0.45;
+  background-image: url("/forest-pines.webp");
+}
+
+.boughs {
+  --depth: 0.8;
+  background-image: url("/forest-boughs.webp");
+}
+
+.moss {
+  --depth: 1;
+  top: auto;
+  height: clamp(78%, 57.7vw, 115%);
+  background-image: url("/forest-moss.webp");
+}
+
+/* Recompose the panorama for narrow screens instead of cropping off the trees. */
+@media (max-aspect-ratio: 7/5) {
+  .scene { background-image: url("/forest-sky-square.webp"); }
+  .peaks { background-image: url("/forest-peaks-square.webp"); }
+  .pines { background-image: url("/forest-pines-square.webp"); }
+  .boughs { background-image: url("/forest-boughs-square.webp"); }
+  .moss {
+    height: clamp(80%, 92vw, 115%);
+    background-image: url("/forest-moss-square.webp");
+  }
+  .moon {
+    left: 74.5%;
+    width: min(41vh, 37vw);
+  }
+}
+
+@media (max-aspect-ratio: 4/5) {
+  .scene { background-image: url("/forest-sky-tall.webp"); }
+  .peaks { background-image: url("/forest-peaks-tall.webp"); }
+  .pines { background-image: url("/forest-pines-tall.webp"); }
+  .boughs { background-image: url("/forest-boughs-tall.webp"); }
+  .moss {
+    height: clamp(78%, 171vw, 110%);
+    background-image: url("/forest-moss-tall.webp");
+  }
+  .moon {
+    left: 76%;
+    top: 19%;
+    width: min(34vh, 52vw);
+  }
+}
+
+.mist {
+  position: absolute;
+  inset: 50% -10% 12%;
+  background:
+    radial-gradient(ellipse 25% 8% at 24% 32%, #e5bcff52, transparent),
+    radial-gradient(ellipse 21% 6% at 71% 56%, #f7dfff5c, transparent),
+    radial-gradient(ellipse 37% 14% at 54% 63%, #c4caff52, transparent);
+  animation: drift 22s ease-in-out infinite alternate;
+}
+
+.star,
+.firefly {
+  position: absolute;
+  width: 1em;
+  height: 1em;
+  background: currentColor;
+  color: #e1f8ff;
+  box-shadow: 0 0 2em currentColor;
+  animation: twinkle ease-in-out infinite;
+}
+
+.firefly {
+  color: #fff6ae;
+  box-shadow: 0 0 1em currentColor, 0 0 3em 0.7em #fcab38a8;
+  animation-name: flutter;
+}
+
+.firefly:nth-child(3n) {
+  color: #b3fffc;
+  box-shadow: 0 0 1em currentColor, 0 0 3em 0.7em #3bf8ff94;
+  animation-direction: reverse;
+}
+
+@keyframes drift {
+  from { transform: translateX(-6%); }
+  to { transform: translateX(6%); }
+}
+
+@keyframes twinkle {
+  0%, 100% { opacity: 0.1; }
+  50% { opacity: 1; }
+}
+
+@keyframes flutter {
+  0%, 100% { opacity: 0.2; transform: translate(0, 0); }
+  25% { opacity: 1; transform: translate(4em, -2em); }
+  50% { opacity: 0.3; transform: translate(5em, -7em); }
+  75% { opacity: 0.95; transform: translate(-3em, -4em); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene > * { animation: none; transition: none; }
+  .peaks, .pines, .boughs, .moss { transform: none; }
+}
