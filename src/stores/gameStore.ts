@@ -9,10 +9,17 @@ import {
   ScorePopup,
   PowerUp,
   Vector2D,
-  PreyType,
+
   PowerUpType,
 } from "@/lib/types/game";
 import { GAME_CONFIG, POWER_UP_CONFIG, PREY_TYPES } from "@/lib/constants/gameConfig";
+import { stepFlock } from "@/lib/flock";
+import { distance, network, swingStep, touchesWeb } from "@/lib/silk";
+import { stepThreats, type Threat } from "@/lib/threats";
+import {
+  hunt, draft, makePrey, randomStream, readJournal, saveJournal, scoreKey, today,
+  spiders, forests, waveTicks, type Journal, type Mode, type Upgrade,
+} from "@/lib/hunt";
 import { preyCatchPoints } from "@/lib/scoring";
 import { bestScore, readStoredHighScore, writeStoredHighScore } from "@/lib/storage";
 import { playSound, playSoundWithCombo } from "@/lib/utils/sound";
@@ -62,27 +69,18 @@ function slowMotionScale(active: { type: string }[]): number {
   return slow ? GAME_CONFIG.powerUp.effects.slowTime : 1;
 }
 
-function regenerateWebEnergy(current: number): number {
+function regenerateWebEnergy(current: number, multiplier: number): number {
   const safe = Number.isFinite(current) ? current : 0;
   if (safe >= GAME_CONFIG.web.energy.max) return GAME_CONFIG.web.energy.max;
   return Math.min(
-    safe + GAME_CONFIG.web.energy.regenRate,
+    safe + GAME_CONFIG.web.energy.regenRate * multiplier,
     GAME_CONFIG.web.energy.max
   );
 }
 
-// Get random prey type based on spawn weights
-const getRandomPreyType = (): PreyType => {
-  const types = Object.values(PREY_TYPES);
-  const totalWeight = types.reduce((sum, t) => sum + t.spawnWeight, 0);
-  let random = Math.random() * totalWeight;
-
-  for (const type of types) {
-    random -= type.spawnWeight;
-    if (random <= 0) return type.type;
-  }
-  return "moth";
-};
+function scoreSlot(game: GameState) {
+  return scoreKey(game.mode, game.day);
+}
 
 interface GameStore {
   // Core game state
@@ -101,10 +99,19 @@ interface GameStore {
   dimensions: { width: number; height: number };
 
   // Actions - Game Flow
-  startGame: () => void;
+  threats: Threat[];
+  journal: Journal;
+  random: () => number;
+  nextSpawn: number;
+  startGame: (mode?: Mode) => void;
+  chooseUpgrade: (choice: Upgrade) => void;
+  equip: (item: "spider" | "forest", index: number) => void;
+  pluck: (target?: Vector2D) => void;
+  swing: (target: Vector2D | null) => void;
+  stepHunt: () => void;
   pauseGame: () => void;
   resumeGame: () => void;
-  endGame: () => void;
+  endGame: (outcome?: GameState["outcome"]) => void;
   resetGame: () => void;
 
   // Actions - Movement
@@ -153,7 +160,11 @@ interface GameStore {
   tick: () => void; // Main game loop tick
 }
 
-const getInitialGameState = (): GameState => ({
+const getInitialGameState = (mode: Mode = "survival"): GameState => ({
+  mode, day: today(), accent: spiders[0].accent, silk: spiders[0].silk,
+  ticks: 0, wave: 1, hunger: hunt.full, immuneUntil: 0, rampageUntil: 0, slowUntil: 0,
+  catches: 0, bestCombo: 0, biggestHaul: 0, bosses: 0, previousBest: 0,
+  outcome: "retired", upgrades: [], choices: [], zipTarget: null, swing: null, notice: null,
   position: { x: 500, y: 300 },
   velocity: { x: 0, y: 0 },
   direction: "right",
@@ -165,7 +176,7 @@ const getInitialGameState = (): GameState => ({
   isOnWall: false,
   canDoubleJump: true,
   score: 0,
-  highScore: readStoredHighScore(),
+  highScore: readStoredHighScore(scoreKey(mode)),
   webEnergy: GAME_CONFIG.web.energy.max,
   combo: 0,
   comboTimer: 0,
@@ -190,67 +201,91 @@ export const useGameStore = create<GameStore>()(
     scorePopups: [],
     powerUps: [],
     mousePosition: { x: 0, y: 0 },
-    frameTime: Date.now(),
+    frameTime: 0,
     dimensions: { width: 1000, height: 600 },
     inputAxes: { x: 0, y: 0 },
 
-    // Game Flow Actions
-    startGame: () => {
-      const { dimensions } = get();
+    threats: [],
+    journal: readJournal(),
+    random: Math.random,
+    nextSpawn: GAME_CONFIG.prey.baseSpawnRate,
+
+    startGame: (mode = get().gameState.mode) => {
+      const { dimensions, journal, gameState: previous } = get();
+      const game = getInitialGameState(mode);
+      const daily = mode === "daily";
+      const seed = daily ? Number(game.day.replaceAll("-", "")) : Math.random() * 2 ** 32;
+      const random = randomStream(seed);
+      const skin = spiders[daily ? 0 : journal.spider];
+      const best = previous.mode === mode && (!daily || previous.day === game.day)
+        ? bestScore(previous.highScore, game.highScore) : game.highScore;
       clearEffectTimers();
+      playSound("menuClick");
       set({
         gameState: {
-          ...getInitialGameState(),
-          position: { x: dimensions.width / 2, y: dimensions.height / 2 },
-          gamePhase: "playing",
-          highScore: get().gameState.highScore,
+          ...game, gamePhase: "playing", previousBest: best, highScore: best,
+          accent: skin.accent, silk: skin.silk,
+          position: { x: dimensions.width / 2, y: dimensions.height - GAME_CONFIG.physics.groundHeight },
         },
-        webs: [],
-        preyList: [],
-        particles: [],
-        scorePopups: [],
-        powerUps: [],
+        inputAxes: { x: 0, y: 0 }, frameTime: 0, random, nextSpawn: GAME_CONFIG.prey.baseSpawnRate,
+        preyList: Array.from({ length: hunt.openingPrey }, (_, i) => makePrey(generateId(), dimensions, random, 1, i)),
+        threats: [], webs: [], particles: [], scorePopups: [], powerUps: [],
       });
     },
 
+    equip: (item, index) => {
+      const { journal, gameState } = get();
+      const option = (item === "spider" ? spiders : forests)[index];
+      if (!option || journal.catches < option.need || gameState.gamePhase !== "menu") return;
+      set({ journal: saveJournal({ ...journal, [item]: index }) });
+    },
+
+    chooseUpgrade: (choice) => {
+      const { gameState: game, frameTime } = get();
+      if (game.gamePhase !== "upgrade" || !game.choices.includes(choice)) return;
+      playSound("powerUp");
+      set({
+        gameState: {
+          ...game, choices: [], upgrades: [...game.upgrades, choice], wave: game.wave + 1,
+          gamePhase: "playing", webEnergy: GAME_CONFIG.web.energy.max,
+          immuneUntil: frameTime + hunt.hurtMs, notice: null,
+        },
+      });
+      while (get().preyList.length < hunt.openingPrey) get().spawnPrey();
+    },
+
     pauseGame: () => {
-      set((state) => ({
-        gameState: { ...state.gameState, gamePhase: "paused" },
-      }));
+      const { gameState } = get();
+      if (gameState.gamePhase !== "playing") return;
+      set({ gameState: { ...gameState, gamePhase: "paused", swing: null } });
     },
 
     resumeGame: () => {
-      set((state) => ({
-        gameState: { ...state.gameState, gamePhase: "playing" },
-      }));
+      const { gameState } = get();
+      if (gameState.gamePhase === "paused") set({ gameState: { ...gameState, gamePhase: "playing" } });
     },
 
-    endGame: () => {
-      const newHighScore = get().commitHighScore();
+    endGame: (outcome = "retired") => {
+      const { gameState: game, journal } = get();
+      if (game.gamePhase === "gameOver" || game.gamePhase === "menu") return;
+      const highScore = get().commitHighScore();
       clearEffectTimers();
-      playSound("gameOver");
-
-      set((state) => ({
-        gameState: {
-          ...state.gameState,
-          gamePhase: "gameOver",
-          highScore: newHighScore,
-        },
-      }));
+      playSound(outcome === "dawn" ? "powerUp" : "gameOver");
+      set({
+        threats: [],
+        journal: saveJournal({
+          ...journal, dawns: journal.dawns + Number(outcome === "dawn"),
+          survived: Math.max(journal.survived, game.mode === "zen" ? 0 : Math.floor(game.ticks / hunt.fps)),
+        }),
+        gameState: { ...game, highScore, gamePhase: "gameOver", outcome, screenShake: 0, screenFlash: null },
+      });
     },
 
     resetGame: () => {
       clearEffectTimers();
       set({
-        gameState: {
-          ...getInitialGameState(),
-          highScore: get().gameState.highScore,
-        },
-        webs: [],
-        preyList: [],
-        particles: [],
-        scorePopups: [],
-        powerUps: [],
+        gameState: getInitialGameState(get().gameState.mode), frameTime: 0,
+        threats: [], webs: [], preyList: [], particles: [], scorePopups: [], powerUps: [],
       });
     },
 
@@ -302,7 +337,7 @@ export const useGameStore = create<GameStore>()(
           ...state.gameState,
           velocity: {
             ...state.gameState.velocity,
-            y: -GAME_CONFIG.spider.jumpForce,
+            y: -GAME_CONFIG.spider.jumpForce * (gameState.accent === spiders[1].accent ? 1.25 : 1),
           },
           isJumping: true,
           canDoubleJump: true,
@@ -340,7 +375,9 @@ export const useGameStore = create<GameStore>()(
 
     zipTo: (target) => {
       const { gameState } = get();
-      if (gameState.webEnergy < GAME_CONFIG.web.energy.zipCost) return;
+      if (gameState.gamePhase !== "playing") return;
+      const cost = gameState.rampageUntil > get().frameTime ? 0 : GAME_CONFIG.web.energy.zipCost;
+      if (gameState.webEnergy < cost) return;
 
       const dx = target.x - gameState.position.x;
       const dy = target.y - gameState.position.y;
@@ -371,15 +408,50 @@ export const useGameStore = create<GameStore>()(
           velocity,
           isZipping: true,
           isJumping: true,
-          webEnergy: state.gameState.webEnergy - GAME_CONFIG.web.energy.zipCost,
+          zipTarget: target, swing: null, canDoubleJump: true,
+          webEnergy: state.gameState.webEnergy - cost,
         },
       }));
     },
 
+    swing: (anchor) => {
+      const { gameState: game } = get();
+      const length = anchor ? distance(game.position, anchor) : 0;
+      const swing = anchor && length >= GAME_CONFIG.physics.minZipDistance && game.gamePhase === "playing"
+        ? { anchor, length } : null;
+      if (!swing && !game.swing) return;
+      set({ gameState: { ...game, swing, isJumping: true, isZipping: false, zipTarget: null } });
+    },
+
+    pluck: (target) => {
+      const { webs, preyList, gameState, frameTime } = get();
+      if (gameState.gamePhase !== "playing") return;
+      const occupied = webs.filter(w => preyList.some(p => p.webId === w.id && !p.reeling));
+      const root = target ? occupied.find(w => touchesWeb(target, w, hunt.edge)) : occupied.at(-1);
+      if (!root) return;
+      const ids = network(webs, root);
+      const caught = preyList.filter(p => p.webId && ids.has(p.webId) && !p.reeling);
+      playSound("webHit", { pitchMultiplier: 1.5 });
+      set({
+        webs: webs.filter(w => !ids.has(w.id)),
+        preyList: preyList.map(p => caught.includes(p) ? { ...p, reeling: true } : p),
+        gameState: {
+          ...gameState, biggestHaul: Math.max(gameState.biggestHaul, caught.length),
+          notice: caught.length > 1 ? { text: `Silk haul ×${caught.length}`, until: frameTime + 1300 } : gameState.notice,
+        },
+      });
+    },
+
     // Web Actions
     shootWeb: (target) => {
-      const { gameState, frameTime } = get();
-      if (gameState.webEnergy < GAME_CONFIG.web.energy.shootCost) return;
+      const { gameState, frameTime, preyList } = get();
+      if (gameState.gamePhase !== "playing") return;
+      const trapped = preyList.find(p => p.isTrapped && !p.reeling && distance(p.position, target) <= hunt.edge);
+      if (trapped) return get().pluck(trapped.position);
+      const cost = gameState.rampageUntil > frameTime ? 0 : GAME_CONFIG.web.energy.shootCost;
+      if (gameState.webEnergy < cost || distance(gameState.position, target) < 1) return;
+      const lifetime = (gameState.wave === hunt.stormWave ? hunt.stormLifetime : GAME_CONFIG.web.duration)
+        * (gameState.upgrades.includes("sticky") ? 2 : 1);
 
       playSound("webShoot");
 
@@ -410,7 +482,7 @@ export const useGameStore = create<GameStore>()(
             id: generateId(),
             startPos: { ...gameState.position },
             endPos,
-            lifetime: GAME_CONFIG.web.duration,
+            lifetime,
             createdAt: frameTime,
             strength: 1,
           });
@@ -421,7 +493,7 @@ export const useGameStore = create<GameStore>()(
           id: generateId(),
           startPos: { ...gameState.position },
           endPos: { ...target },
-          lifetime: GAME_CONFIG.web.duration,
+          lifetime,
           createdAt: frameTime,
           strength: 1,
         });
@@ -442,7 +514,7 @@ export const useGameStore = create<GameStore>()(
           ...state.gameState,
           isWebShooting: true,
           webEnergy:
-            state.gameState.webEnergy - GAME_CONFIG.web.energy.shootCost,
+            state.gameState.webEnergy - cost,
         },
       }));
     },
@@ -458,215 +530,20 @@ export const useGameStore = create<GameStore>()(
 
     // Prey Actions
     spawnPrey: () => {
-      const { preyList, dimensions, gameState } = get();
+      const { preyList, dimensions, gameState, random } = get();
       if (preyList.length >= GAME_CONFIG.prey.maxOnScreen) return;
-
-      const type = getRandomPreyType();
-      const config = PREY_TYPES[type];
-      const speedMultiplier =
-        1 + (gameState.difficulty - 1) * GAME_CONFIG.difficulty.preySpeedBonus;
-      const edgeOffset = GAME_CONFIG.prey.spawnEdgeOffset;
-
-      // Spawn from edges
-      const edge = Math.floor(Math.random() * 4);
-      let position: Vector2D;
-
-      switch (edge) {
-        case 0: // Top
-          position = { x: Math.random() * dimensions.width, y: -edgeOffset };
-          break;
-        case 1: // Right
-          position = {
-            x: dimensions.width + edgeOffset,
-            y: Math.random() * dimensions.height,
-          };
-          break;
-        case 2: // Bottom
-          position = {
-            x: Math.random() * dimensions.width,
-            y: dimensions.height + edgeOffset,
-          };
-          break;
-        default: // Left
-          position = { x: -edgeOffset, y: Math.random() * dimensions.height };
-          break;
-      }
-
-      const speed = config.baseSpeed * speedMultiplier;
-      const angle = Math.random() * Math.PI * 2;
-
-      const newPrey: Prey = {
-        id: generateId(),
-        type,
-        position,
-        velocity: {
-          x: Math.cos(angle) * speed,
-          y: Math.sin(angle) * speed,
-        },
-        isTrapped: false,
-        angle: 0,
-        wingPhase: Math.random() * Math.PI * 2,
-      };
-
-      set((state) => ({
-        preyList: [...state.preyList, newPrey],
-      }));
+      const prey = makePrey(generateId(), dimensions, random, preySpeedScale(gameState.difficulty));
+      set({ preyList: [...preyList, prey] });
     },
 
     updatePrey: () => {
-      const { gameState, webs, dimensions } = get();
-      const speedScale = preySpeedScale(gameState.difficulty);
-      const motionScale = slowMotionScale(gameState.activePowerUps);
-      const hasMagnet = gameState.activePowerUps.some(
-        (powerUp) => powerUp.type === "magnet"
-      );
-
-      set((state) => ({
-        preyList: state.preyList.map((prey) => {
-          const config = PREY_TYPES[prey.type];
-          const scaledSpeed = config.baseSpeed * speedScale;
-          let newVelocity = { ...prey.velocity };
-          let newPosition = { ...prey.position };
-
-          // Check if still trapped
-          if (prey.isTrapped) {
-            const stillTrapped = checkWebCollision(prey, webs);
-            if (!stillTrapped) {
-              return {
-                ...prey,
-                isTrapped: false,
-                velocity: {
-                  x: (Math.random() - 0.5) * scaledSpeed * 2,
-                  y: (Math.random() - 0.5) * scaledSpeed * 2,
-                },
-              };
-            }
-
-            // Struggle animation
-            newVelocity = {
-              x: prey.velocity.x * 0.95 + (Math.random() - 0.5) * 0.2,
-              y: prey.velocity.y * 0.95 + (Math.random() - 0.5) * 0.2,
-            };
-            newPosition = {
-              x: prey.position.x + newVelocity.x * 0.3 * motionScale,
-              y: prey.position.y + newVelocity.y * 0.3 * motionScale,
-            };
-          } else {
-            // Apply behavior
-            const distanceToSpider = Math.hypot(
-              prey.position.x - gameState.position.x,
-              prey.position.y - gameState.position.y
-            );
-
-            // Flee from spider
-            if (distanceToSpider < GAME_CONFIG.prey.fleeRadius) {
-              const fleeAngle = Math.atan2(
-                prey.position.y - gameState.position.y,
-                prey.position.x - gameState.position.x
-              );
-              const fleeSpeed = scaledSpeed * 1.8;
-              newVelocity = {
-                x: Math.cos(fleeAngle) * fleeSpeed,
-                y: Math.sin(fleeAngle) * fleeSpeed,
-              };
-            } else {
-              // Type-specific behaviors
-              switch (config.behavior) {
-                case "erratic":
-                  if (Math.random() < 0.1) {
-                    const angle = Math.random() * Math.PI * 2;
-                    newVelocity = {
-                      x: Math.cos(angle) * scaledSpeed,
-                      y: Math.sin(angle) * scaledSpeed,
-                    };
-                  }
-                  break;
-                case "hovering":
-                  newVelocity.y +=
-                    Math.sin(Date.now() * 0.005 + prey.wingPhase) * 0.3;
-                  break;
-                case "fast": {
-                  // Maintain the difficulty-scaled cruise speed
-                  const currentSpeed = Math.hypot(newVelocity.x, newVelocity.y);
-                  if (currentSpeed < scaledSpeed) {
-                    const angle = Math.atan2(newVelocity.y, newVelocity.x);
-                    newVelocity = {
-                      x: Math.cos(angle) * scaledSpeed,
-                      y: Math.sin(angle) * scaledSpeed,
-                    };
-                  }
-                  break;
-                }
-              }
-            }
-
-            // Magnet pull is applied after flee so the larger flee radius cannot erase it.
-            if (
-              hasMagnet &&
-              distanceToSpider < GAME_CONFIG.powerUp.effects.magnet
-            ) {
-              const pullAngle = Math.atan2(
-                gameState.position.y - prey.position.y,
-                gameState.position.x - prey.position.x
-              );
-              newVelocity = {
-                x: newVelocity.x + Math.cos(pullAngle) * 0.5,
-                y: newVelocity.y + Math.sin(pullAngle) * 0.5,
-              };
-            }
-
-            newPosition = {
-              x: prey.position.x + newVelocity.x * motionScale,
-              y: prey.position.y + newVelocity.y * motionScale,
-            };
-
-            // Bounce off walls
-            if (newPosition.x < 0 || newPosition.x > dimensions.width) {
-              newVelocity.x *= -1;
-              newPosition.x = Math.max(
-                0,
-                Math.min(dimensions.width, newPosition.x)
-              );
-            }
-            if (
-              newPosition.y < 0 ||
-              newPosition.y >
-                dimensions.height - GAME_CONFIG.physics.groundHeight
-            ) {
-              newVelocity.y *= -1;
-              newPosition.y = Math.max(
-                0,
-                Math.min(
-                  dimensions.height - GAME_CONFIG.physics.groundHeight,
-                  newPosition.y
-                )
-              );
-            }
-
-            // Check web collision
-            if (checkWebCollision({ ...prey, position: newPosition }, webs)) {
-              return {
-                ...prey,
-                position: newPosition,
-                velocity: {
-                  x: newVelocity.x * GAME_CONFIG.prey.trapSlowdown,
-                  y: newVelocity.y * GAME_CONFIG.prey.trapSlowdown,
-                },
-                isTrapped: true,
-                trapTime: Date.now(),
-              };
-            }
-          }
-
-          return {
-            ...prey,
-            position: newPosition,
-            velocity: newVelocity,
-            angle: prey.angle + 0.1,
-            wingPhase: prey.wingPhase + 0.2,
-          };
-        }),
-      }));
+      const { gameState, preyList, webs, dimensions, frameTime, random } = get();
+      const { flock, links, hit } = stepFlock(preyList, webs, gameState, dimensions, frameTime, random);
+      set({ preyList: flock, webs: links.length ? [...webs, ...links].slice(-GAME_CONFIG.web.maxActive) : webs });
+      if (hit) {
+        playSound("webHit");
+        get().addParticles(createRingBurstParticles(hit.position, gameState.silk, 2));
+      }
     },
 
     catchPrey: (preyId) => {
@@ -690,7 +567,8 @@ export const useGameStore = create<GameStore>()(
         playSound("catch");
       }
 
-      const points = preyCatchPoints(
+      const widow = gameState.upgrades.includes("widow") && gameState.hunger < hunt.widowThreshold;
+      const points = (prey.isTrapped ? hunt.silkBonus : 1) * (widow ? 2 : 1) * preyCatchPoints(
         prey.type,
         newCombo,
         GAME_CONFIG.combo.bonusPerLevel
@@ -729,7 +607,7 @@ export const useGameStore = create<GameStore>()(
       }
 
       // Big combo milestones (5x, 10x) get confetti and screen flash
-      if (newCombo === 5 || newCombo === 10 || newCombo % 10 === 0) {
+      if (newCombo !== gameState.combo && [5, 10, 20].includes(newCombo)) {
         const intensity = newCombo >= 10 ? 1.5 : 1;
         get().addParticles(
           createConfettiParticles(prey.position, GAME_CONFIG.effects.confettiCount, intensity)
@@ -751,7 +629,7 @@ export const useGameStore = create<GameStore>()(
 
       // Maybe spawn power-up
       if (
-        Math.random() <
+        get().random() <
         GAME_CONFIG.powerUp.spawnChance * (1 + newCombo * 0.1)
       ) {
         get().spawnPowerUp(prey.position);
@@ -761,17 +639,33 @@ export const useGameStore = create<GameStore>()(
       const safeScore = Number.isFinite(gameState.score) ? gameState.score : 0;
       const newScore = safeScore + points;
       const newHighScore = bestScore(gameState.highScore, newScore);
-      writeStoredHighScore(newHighScore);
+      if (newHighScore > gameState.highScore) writeStoredHighScore(newHighScore, scoreSlot(gameState));
       const newDifficulty = Math.min(
         1 + newScore * GAME_CONFIG.difficulty.scaleRate,
         GAME_CONFIG.difficulty.maxMultiplier
       );
 
+      const { journal } = get();
+      const golden = prey.type === "goldenMoth";
+      const terror = newCombo === 20 && gameState.combo < 20;
+      const rampage = newCombo === 10 || terror;
+      const refund = (prey.isTrapped ? hunt.silkRefund : 0) + (gameState.upgrades.includes("dash") ? GAME_CONFIG.web.energy.zipCost : 0);
       set((state) => ({
-        preyList: state.preyList.filter((p) => p.id !== preyId),
+        journal: saveJournal({
+          ...journal, catches: journal.catches + 1, streak: Math.max(newCombo, journal.streak),
+          haul: Math.max(journal.haul, gameState.biggestHaul),
+          seen: journal.seen.includes(prey.type) ? journal.seen : [...journal.seen, prey.type],
+        }),
+        preyList: state.preyList.filter((p) => p.id !== preyId).map(p => terror ? { ...p, reeling: true } : p),
         gameState: {
           ...state.gameState,
           score: newScore,
+          catches: gameState.catches + 1, bestCombo: Math.max(newCombo, gameState.bestCombo),
+          hunger: Math.min(hunt.full, gameState.hunger + (golden ? hunt.goldenMeal : hunt.meal)),
+          webEnergy: rampage ? GAME_CONFIG.web.energy.max : Math.min(GAME_CONFIG.web.energy.max, gameState.webEnergy + refund),
+          slowUntil: prey.isTrapped && gameState.upgrades.includes("time") ? frameTime + hunt.timeWeaverMs : gameState.slowUntil,
+          rampageUntil: rampage ? frameTime + hunt.rampageMs : gameState.rampageUntil,
+          notice: golden ? { text: "Golden feast +42", until: frameTime + 1500 } : gameState.notice,
           highScore: newHighScore,
           combo: newCombo,
           comboTimer: GAME_CONFIG.combo.duration,
@@ -904,7 +798,7 @@ export const useGameStore = create<GameStore>()(
     spawnPowerUp: (position) => {
       const { frameTime } = get();
       const types: PowerUpType[] = ["speed", "webEnergy", "magnet", "slowTime", "multiShot"];
-      const type = types[Math.floor(Math.random() * types.length)];
+      const type = types[Math.floor(get().random() * types.length)];
 
       const powerUp: PowerUp = {
         id: generateId(),
@@ -926,6 +820,9 @@ export const useGameStore = create<GameStore>()(
 
       playSound("powerUp");
 
+      set(state => ({ gameState: { ...state.gameState, notice: {
+        text: POWER_UP_CONFIG[powerUp.type].name, until: frameTime + 1500,
+      } } }));
       // Apply power-up effect
       switch (powerUp.type) {
         case "webEnergy":
@@ -1019,7 +916,7 @@ export const useGameStore = create<GameStore>()(
     commitHighScore: () => {
       const { gameState } = get();
       const high = bestScore(gameState.highScore, gameState.score);
-      writeStoredHighScore(high);
+      writeStoredHighScore(high, scoreSlot(gameState));
       if (high !== gameState.highScore) {
         set((state) => ({
           gameState: { ...state.gameState, highScore: high },
@@ -1028,26 +925,69 @@ export const useGameStore = create<GameStore>()(
       return high;
     },
 
-    // Main game tick
+    stepHunt: () => {
+      const { gameState: game, dimensions, threats, webs, frameTime, nextSpawn, random, journal } = get();
+      const ticks = game.ticks + 1;
+      const waveMs = ((ticks - 1) % waveTicks) * 1000 / hunt.fps;
+      if (frameTime >= nextSpawn) {
+        get().spawnPrey();
+        const rate = GAME_CONFIG.prey.baseSpawnRate / (1 + (game.difficulty - 1) * GAME_CONFIG.difficulty.spawnRateBonus);
+        set({ nextSpawn: frameTime + Math.max(GAME_CONFIG.prey.minSpawnRate, rate) / slowMotionScale(game.activePowerUps) });
+      }
+      if (game.upgrades.includes("helpers") && ticks % (hunt.helperInterval * hunt.fps / 1000) === 0) {
+        const helper = get().preyList.find(p => !p.reeling);
+        if (helper) set(state => ({ preyList: state.preyList.map(p => p === helper ? { ...p, reeling: true } : p) }));
+      }
+      if (game.mode === "zen") {
+        set({ gameState: { ...game, ticks } });
+        return;
+      }
+      const result = stepThreats(threats, game.wave, waveMs, dimensions, game.position, webs, game.immuneUntil > frameTime);
+      const loss = (hunt.drainPerSecond + (game.wave - 1) * hunt.extraDrainPerWave) / hunt.fps;
+      const hunger = Math.max(0, game.hunger - loss * (game.upgrades.includes("reserve") ? 0.75 : 1) - result.damage);
+      const score = game.score + (result.bossDefeated ? hunt.bossBonus : 0);
+      set({
+        threats: result.threats,
+        gameState: {
+          ...game, ticks, hunger, score, bosses: game.bosses + Number(result.bossDefeated),
+          immuneUntil: result.damage ? frameTime + hunt.hurtMs : game.immuneUntil,
+          notice: result.bossDefeated ? { text: `Boss defeated +${hunt.bossBonus}`, until: frameTime + 1800 }
+            : result.damage ? { text: `Hit! −${result.damage} hunger`, until: frameTime + 900 } : game.notice,
+        },
+      });
+      if (result.damage) {
+        get().triggerScreenFlash("#ff4761", 0.25);
+        playSound("webHit", { pitchMultiplier: 0.45 });
+      }
+      if (result.bossDefeated) {
+        set({ journal: saveJournal({ ...journal, bosses: journal.bosses + 1 }) });
+        get().commitHighScore();
+        playSound("powerUp");
+      }
+      if (hunger <= 0) return get().endGame("starved");
+      if (ticks >= waveTicks * hunt.waves) return get().endGame("dawn");
+      if (ticks % waveTicks === 0) {
+        playSound("powerUp");
+        set(state => ({
+          threats: [],
+          gameState: {
+            ...state.gameState, gamePhase: "upgrade", swing: null,
+            choices: draft(game.upgrades, random),
+          },
+        }));
+      }
+    },
+
+    // All clocks advance in simulation time, never across a pause or a draft.
     tick: () => {
       const { gameState, dimensions, preyList } = get();
       if (gameState.gamePhase !== "playing") return;
-
-      // Handle freeze frame - skip physics updates but still update time
       if (gameState.freezeFrame > 0) {
-        set((state) => ({
-          frameTime: Date.now(),
-          gameState: {
-            ...state.gameState,
-            freezeFrame: Math.max(0, state.gameState.freezeFrame - 16),
-          },
-        }));
+        set({ gameState: { ...gameState, freezeFrame: Math.max(0, gameState.freezeFrame - 1000 / hunt.fps) } });
         return;
       }
-
-      // Update frame time once per tick
-      const now = Date.now();
-
+      const now = (gameState.ticks + 1) * 1000 / hunt.fps;
+      set({ frameTime: now });
       // Speed boost is applied once, here, for every control source.
       const hasSpeedBoost = gameState.activePowerUps.some(
         (p) => p.type === "speed"
@@ -1061,7 +1001,7 @@ export const useGameStore = create<GameStore>()(
       let isZipping = gameState.isZipping;
 
       // Input acceleration lives in the tick so it cannot fight zip drag.
-      if (!isZipping) {
+      if (!isZipping && !gameState.swing) {
         const { inputAxes } = get();
         const acceleration = GAME_CONFIG.movement.acceleration;
         const deceleration = GAME_CONFIG.movement.deceleration;
@@ -1087,30 +1027,23 @@ export const useGameStore = create<GameStore>()(
         }
       }
 
-      // Position uses the steered velocity. Physics below updates the next frame.
-      let newX = gameState.position.x + newVelocity.x * speedMultiplier;
-      let newY = gameState.position.y + newVelocity.y;
-
-      // Apply physics
+      const { swing, zipTarget, position } = gameState;
+      if (swing) {
+        newVelocity = swingStep(position, newVelocity, swing.anchor, swing.length, Math.sign(get().inputAxes.x));
+      }
+      let newX = position.x + newVelocity.x * (isZipping || swing ? 1 : speedMultiplier);
+      let newY = position.y + newVelocity.y;
       if (isZipping) {
-        newVelocity.x *= GAME_CONFIG.physics.zipDrag;
-        newVelocity.y *= GAME_CONFIG.physics.zipDrag;
-
-        const zipThreshold = GAME_CONFIG.physics.zipStopThreshold;
-        if (
-          Math.abs(newVelocity.x) < zipThreshold &&
-          Math.abs(newVelocity.y) < zipThreshold
-        ) {
+        if (!zipTarget || distance(position, zipTarget) <= GAME_CONFIG.physics.zipSpeed) {
+          if (zipTarget) {
+            newX = zipTarget.x;
+            newY = zipTarget.y;
+            newVelocity = { x: 0, y: 0 };
+          }
           isZipping = false;
         }
-      } else if (
-        isJumping ||
-        newY < dimensions.height - GAME_CONFIG.physics.groundHeight
-      ) {
-        newVelocity.y = Math.min(
-          newVelocity.y + GAME_CONFIG.physics.gravity,
-          GAME_CONFIG.physics.maxFallSpeed
-        );
+      } else if (!swing && (isJumping || newY < dimensions.height - GAME_CONFIG.physics.groundHeight)) {
+        newVelocity.y = Math.min(newVelocity.y + GAME_CONFIG.physics.gravity, GAME_CONFIG.physics.maxFallSpeed);
       }
 
       // Bounds checking
@@ -1163,7 +1096,7 @@ export const useGameStore = create<GameStore>()(
           prey.position.y - newY
         );
 
-        if (distance < catchRadius) {
+        if (distance < catchRadius || (prey.reeling && Math.hypot(prey.position.x - position.x, prey.position.y - position.y) < catchRadius)) {
           get().catchPrey(prey.id);
         }
       }
@@ -1185,7 +1118,7 @@ export const useGameStore = create<GameStore>()(
       if (gameState.isCrawling || isJumping || isZipping) {
         const particleChance = isZipping
           ? 1
-          : GAME_CONFIG.particles.trailChance;
+          : GAME_CONFIG.particles.trailChance * (gameState.combo >= 5 ? 3 : 1);
         if (Math.random() < particleChance) {
           get().addParticles([
             createTrailParticle({ x: newX, y: newY }, isZipping),
@@ -1201,8 +1134,9 @@ export const useGameStore = create<GameStore>()(
           velocity: newVelocity,
           isJumping,
           isZipping,
+          zipTarget: isZipping ? zipTarget : null,
           // Regen from the latest energy so a pickup collected this tick is kept.
-          webEnergy: regenerateWebEnergy(state.gameState.webEnergy),
+          webEnergy: regenerateWebEnergy(state.gameState.webEnergy, gameState.accent === spiders[2].accent ? 1.35 : 1),
         },
       }));
 
@@ -1213,45 +1147,7 @@ export const useGameStore = create<GameStore>()(
       get().updateScorePopups();
       get().updatePowerUps();
       get().updateCombo();
+      get().stepHunt();
     },
   }))
 );
-
-// Helper function for web collision
-function checkWebCollision(prey: { position: Vector2D }, webs: Web[]): boolean {
-  if (!webs.length) return false;
-
-  const collisionRadius = GAME_CONFIG.web.collisionRadius;
-
-  for (const web of webs) {
-    const webVector = {
-      x: web.endPos.x - web.startPos.x,
-      y: web.endPos.y - web.startPos.y,
-    };
-    const webLength = Math.hypot(webVector.x, webVector.y);
-    if (webLength < 10) continue;
-
-    const toPrey = {
-      x: prey.position.x - web.startPos.x,
-      y: prey.position.y - web.startPos.y,
-    };
-
-    const webDirX = webVector.x / webLength;
-    const webDirY = webVector.y / webLength;
-    const dotProduct = toPrey.x * webDirX + toPrey.y * webDirY;
-
-    if (dotProduct < 0 || dotProduct > webLength) continue;
-
-    const closestX = web.startPos.x + webDirX * dotProduct;
-    const closestY = web.startPos.y + webDirY * dotProduct;
-
-    const distanceToWeb = Math.hypot(
-      prey.position.x - closestX,
-      prey.position.y - closestY
-    );
-
-    if (distanceToWeb < collisionRadius) return true;
-  }
-
-  return false;
-}

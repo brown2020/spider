@@ -1,4 +1,4 @@
-// lib/types/game.ts
+import type { Mode, Upgrade } from "../hunt";
 
 export interface Vector2D {
   x: number;
@@ -47,6 +47,27 @@ export interface ActivePowerUp {
 }
 
 export interface GameState {
+  mode: Mode;
+  day: string;
+  accent: string;
+  silk: string;
+  ticks: number;
+  wave: number;
+  hunger: number;
+  immuneUntil: number;
+  rampageUntil: number;
+  slowUntil: number;
+  catches: number;
+  bestCombo: number;
+  biggestHaul: number;
+  bosses: number;
+  previousBest: number;
+  outcome: "starved" | "dawn" | "retired";
+  upgrades: Upgrade[];
+  choices: Upgrade[];
+  zipTarget: Vector2D | null;
+  swing: { anchor: Vector2D; length: number } | null;
+  notice: { text: string; until: number } | null;
   // Core state
   position: Vector2D;
   velocity: Vector2D;
@@ -72,7 +93,7 @@ export interface GameState {
   lastCatchTime: number;
 
   // Game flow
-  gamePhase: "menu" | "playing" | "paused" | "gameOver";
+  gamePhase: "menu" | "playing" | "paused" | "upgrade" | "gameOver";
   difficulty: number; // Scales from 1.0 upward
 
   // Active effects
@@ -102,6 +123,8 @@ export interface Prey {
   position: Vector2D;
   velocity: Vector2D;
   isTrapped: boolean;
+  reeling?: boolean;
+  webId?: string;
   trapTime?: number;
   angle: number; // For rotation animation
   wingPhase: number; // For wing animation
