@@ -82,7 +82,7 @@ describe("night hunt", () => {
   });
 
   it("freezes the simulation between waves, allows one choice, and ends at dawn", () => {
-    current().startGame();
+    current().startGame("survival");
     for (let wave = 1; wave <= hunt.waves; wave++) {
       store.setState({ gameState: { ...current().gameState, ticks: waveTicks * wave - 1 } });
       current().tick();
