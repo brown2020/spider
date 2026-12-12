@@ -49,7 +49,7 @@ Prey flee when the spider is close. Touching a prey catches it. Webs are not req
 
 ## Score
 
-Catch points are `base × combo + (combo − 1) × 50`. Trapped catches double the result. The combo increases within three seconds, caps at 20 and breaks on damage. At 10 get five seconds of free silk; at 20 the remaining prey are reeled in. Results compare to the best before this run.
+Catch points are `base × combo + (combo − 1) × 10`. Trapped catches double the result. The combo increases within three seconds, caps at 20 and breaks on damage. At 10 get five seconds of free silk; at 20 the remaining prey are reeled in. Results compare to the best before this run.
 
 The best score is the greater of the stored value and the current score. Non-numeric or negative stored values are treated as 0. It is written to `localStorage` when it changes, on restart, and when the hunt ends.
 

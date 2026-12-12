@@ -687,7 +687,7 @@ export const useGameStore = create<GameStore>()(
       }
 
       // Score popup
-      get().addScorePopup(prey.position, points, newCombo > 1 ? newCombo : undefined);
+      get().addScorePopup(gameState.position, points, newCombo > 1 ? newCombo : undefined);
 
       // Directional screen shake - stronger for higher combos
       const shakeIntensity = newCombo > 5 ? 10 : newCombo > 3 ? 8 : 4;
@@ -794,18 +794,19 @@ export const useGameStore = create<GameStore>()(
     },
 
     addScorePopup: (position, value, combo) => {
-      const { frameTime } = get();
+      const { frameTime, scorePopups } = get();
+      // A plucked net can deliver many bugs within a handful of frames.
+      const last = scorePopups.at(-1);
+      const combine = last && frameTime - last.createdAt < GAME_CONFIG.effects.groupCatchMs;
       const popup: ScorePopup = {
         id: generateId(),
         position: { ...position },
-        value,
+        value: combine ? last.value + value : value,
         combo,
         createdAt: frameTime,
       };
 
-      set((state) => ({
-        scorePopups: [...state.scorePopups, popup],
-      }));
+      set({ scorePopups: [...(combine ? scorePopups.slice(0, -1) : scorePopups), popup] });
     },
 
     updateScorePopups: () => {

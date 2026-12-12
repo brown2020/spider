@@ -193,78 +193,31 @@ export const ScorePopups = memo(function ScorePopups({
   popups,
 }: ScorePopupsProps) {
   const frameTime = useGameStore((state) => state.frameTime);
+  const width = useGameStore((state) => state.dimensions.width);
 
   return (
     <>
       {popups.map((popup) => {
         const age = frameTime - popup.createdAt;
         const progress = age / GAME_CONFIG.effects.scorePopupDuration;
-        const y = popup.position.y - progress * 80;
-        const opacity = Math.max(0, 1 - progress * progress); // Ease out
-        const scale = 1 + Math.sin(progress * Math.PI * 0.5) * 0.4;
-
-        // Horizontal drift for visual interest
-        const xDrift = Math.sin(progress * Math.PI * 2) * 10;
-
-        const isCombo = popup.combo && popup.combo > 1;
-        const comboColor = isCombo
-          ? `hsl(${40 + popup.combo! * 8}, 100%, 55%)`
-          : "#fff";
+        const direction = popup.position.y < 200 ? 1 : -1;
+        const y = popup.position.y + direction * (66 + progress * 70);
 
         return (
           <div
             key={popup.id}
-            className="absolute pointer-events-none"
+            className="absolute pointer-events-none font-black text-xl"
             style={{
-              left: popup.position.x + xDrift,
+              left: Math.max(58, Math.min(width - 58, popup.position.x)),
               top: y,
-              transform: `translate(-50%, -50%) scale(${scale})`,
-              opacity,
+              transform: "translate(-50%, -50%)",
+              opacity: 1 - progress * progress,
+              color: popup.combo ? "#ffe072" : "#fff",
+              textShadow: "0 2px 1px #0d0d2b, 0 0 5px #0d0d2b",
               zIndex: 1100,
             }}
           >
-            {/* Glow background */}
-            <div
-              className="absolute inset-0 rounded-full blur-xl"
-              style={{
-                background: isCombo
-                  ? `radial-gradient(circle, ${comboColor}40 0%, transparent 70%)`
-                  : "radial-gradient(circle, rgba(255,255,255,0.2) 0%, transparent 70%)",
-                transform: "scale(3)",
-              }}
-            />
-
-            {/* Score value */}
-            <div
-              className="text-2xl font-black text-center relative"
-              style={{
-                fontFamily: "system-ui, -apple-system, sans-serif",
-                color: isCombo ? comboColor : "#fff",
-                textShadow: isCombo
-                  ? `0 0 20px ${comboColor}, 0 0 40px ${comboColor}80, 0 2px 4px rgba(0, 0, 0, 0.5)`
-                  : "0 0 15px rgba(255, 255, 255, 0.8), 0 2px 4px rgba(0, 0, 0, 0.5)",
-                letterSpacing: "-0.02em",
-              }}
-            >
-              +{popup.value}
-            </div>
-
-            {/* Combo indicator with animation */}
-            {isCombo && (
-              <div
-                className="text-xs font-bold text-center tracking-wider uppercase mt-1"
-                style={{
-                  color: comboColor,
-                  textShadow: `0 0 10px ${comboColor}`,
-                  animation: "combo-pulse 0.3s ease-out",
-                }}
-              >
-                <span className="inline-flex items-center gap-1">
-                  <span>×{popup.combo}</span>
-                  <span>COMBO</span>
-                </span>
-              </div>
-            )}
+            +{popup.value.toLocaleString()}
           </div>
         );
       })}

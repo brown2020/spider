@@ -82,10 +82,10 @@ export const GAME_CONFIG = {
   combo: {
     duration: 3000, // ms to maintain combo
     multiplierCap: 20,
-    bonusPerLevel: 50,
+    bonusPerLevel: 10,
   },
   difficulty: {
-    scaleRate: 0.0001, // Per point scored
+    scaleRate: 0.00002, // Per point scored
     maxMultiplier: 3,
     preySpeedBonus: 0.3, // Per difficulty level
     spawnRateBonus: 0.2,
@@ -111,7 +111,8 @@ export const GAME_CONFIG = {
   },
   effects: {
     screenShakeDuration: 200,
-    scorePopupDuration: 1500,
+    scorePopupDuration: 950,
+    groupCatchMs: 350,
     freezeFrameDuration: 80,
     screenFlashDuration: 150,
     catchAnticipationRadius: 80,
