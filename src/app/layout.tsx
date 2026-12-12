@@ -2,13 +2,13 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Spider - Web Hunting Game",
+  title: "Spider: Night Hunt",
   description:
-    "Hunt prey and spin webs in this atmospheric spider survival game",
+    "Weave a net, pluck a combo and dodge bats until dawn. Play Survival, Daily Hunt or Zen in a moonlit pixel forest.",
   keywords: ["game", "spider", "web", "hunting", "arcade"],
   authors: [{ name: "Spider Game" }],
   openGraph: {
-    title: "Spider - Web Hunting Game",
+    title: "Spider: Night Hunt",
     description:
       "Hunt prey and spin webs in this atmospheric spider survival game",
     type: "website",

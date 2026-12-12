@@ -1,4 +1,4 @@
-# Spider
+# Spider: Night Hunt
 
 A browser arcade game. You play a spider in a night scene: move and jump, shoot webs to slow prey, zip across the screen, chain combos, and pick up power-ups. The game is entirely client-side. There is no account system, no API, and no environment variables.
 
@@ -6,13 +6,15 @@ A browser arcade game. You play a spider in a night scene: move and jump, shoot 
 
 ## Features
 
-- **Web hunting** — left-click shoots a web. Trapped prey move slower and are easier to catch. Prey types: moth, firefly, beetle, butterfly, dragonfly, and a rare golden moth.
+- **Web hunting** — click or tap to cast, hold to swing. Cross strands and tap a trapped bug (or press F) to reel in the connected net for double points and a silk refund. Prey types: moth, firefly, beetle, butterfly, dragonfly, and a rare golden moth.
 - **Movement** — WASD or arrows move, including up and down. Space jumps (and double-jumps). Hold Shift to run. Right-click zips toward the cursor.
-- **Touch** — on mobile browsers, a joystick plus jump, web, and zip buttons. The web button aims at the nearest prey.
-- **Combos and score** — quick catches raise a combo multiplier. The best score is stored in the browser under `spiderHighScore`.
+- **Touch** — a joystick plus Jump, Web, Pluck and Zip buttons on touch devices. Web prefers free prey and Zip prefers trapped prey.
+- **Combos and score** — quick catches raise a combo multiplier. At ×10, get five seconds of free silk. At ×20, reel in the whole sky. Hits break the chain.
 - **Power-ups** — Speed Boost, Web Refill, Prey Magnet, Multi Web, and Slow Motion. Each timed power-up uses its own duration.
 - **Difficulty** — prey speed and spawn rate rise with score, up to a cap in `GAME_CONFIG`.
-- **Round flow** — first-run tutorial, pause, and **End Hunt**, which opens the game-over screen and saves the best score.
+- **Survival** — stay fed for six 30-second waves. Web wasps, dodge marked bat paths and hit giant bats with three separate webs. Pick one of three upgrades between waves.
+- **Daily hunt** — the same daily seed and starting spider for everyone. **Zen** — no hunger, threats or deadline.
+- **Journal** — track all six bugs, records and badges. Unlock spiders with special abilities and four scenes by catching more prey.
 - **Presentation** — night sky, particles, screen shake, and procedural sound through the Web Audio API. Sound can be muted in the HUD.
 - **About** — `/about`.
 
@@ -39,8 +41,8 @@ No Firebase, Stripe, or AI dependencies.
 src/
   app/                 # /, /about
   components/
-    game/              # GameContainer, spider, prey, webs, environment, particles, power-ups
-    ui/                # HUD, menus, controls, tutorial, touch UI
+    game/              # GameContainer, spider, prey, webs, environment, threats, particles, power-ups
+    ui/                # HUD, menus, live hints, journal, touch UI
   hooks/               # useGameLoop, useSpriteAnimation
   stores/              # gameStore (tick loop and entities)
   lib/
@@ -80,8 +82,10 @@ Browser keys, not environment variables:
 
 | Key | Purpose |
 | --- | --- |
-| `spiderHighScore` | Best score |
-| `spiderTutorialComplete` | Tutorial dismissed |
+| `spiderHighScore` | Survival best (including legacy scores) |
+| `spiderDaily:YYYY-MM-DD` | Daily best |
+| `spiderZen` | Zen best |
+| `spiderJournal` | Records, collection, unlocks and equipped appearance |
 | `spiderSoundEnabled` | Mute flag |
 | `spiderSoundVolume` | Volume from 0 to 1 |
 
@@ -100,7 +104,8 @@ Open [http://localhost:3000](http://localhost:3000).
 | `W` `A` `S` `D` / arrows | Move |
 | `Space` | Jump, or double-jump while airborne |
 | `Shift` (hold) | Run |
-| Left click | Shoot web |
+| Left click | Shoot web, hold to swing, click trapped prey to pluck |
+| `F` | Pluck newest occupied web and all connected strands |
 | Right click | Zip to the cursor |
 | `Esc` | Pause or resume |
 

@@ -6,10 +6,10 @@
 Browser
   └─ Next.js App Router (static /, /about)
        └─ page.tsx → ClientWrapper → GameContainer (client)
-            ├─ Environment / Spider / Prey / Webs / Particles / PowerUps
-            ├─ HUD / Menu / Controls / Tutorial
+            ├─ Environment / Spider / Prey / Webs / Particles / PowerUps / Threats
+            ├─ HUD / Menu / Controls / Journal
             ├─ useGameLoop + gameStore.tick()
-            └─ localStorage: spiderHighScore
+            └─ localStorage: mode bests, journal and sound settings
 ```
 
 ## Authority per write
@@ -20,10 +20,14 @@ Browser
 | move_spider | position, velocity | `updatePosition` / `setVelocity` / input | in-memory |
 | shoot_web | webs[], webEnergy | `shootWeb` | in-memory |
 | catch_prey | score, combo, preyList | `catchPrey` | in-memory (+ high score) |
+| pluck | connected components of webs, reeling prey | `pluck` using `lib/silk` | in-memory |
+| step_hunt | waves, hunger, threats, draft | `stepHunt` using `lib/threats` | in-memory |
+| upgrade | perks, wave transition | `chooseUpgrade` | in-memory |
+| journal | progress and cosmetics | `catchPrey`, `endGame`, `stepHunt`, `equip` | localStorage |
 | pause_game | gamePhase playing↔paused | `pauseGame` / `resumeGame` | in-memory |
 | persist_high_score | highScore | `endGame` / catch path | localStorage only |
 
-No server cache. Reload restores high score from localStorage; live board state is discarded.
+No server cache. Reload restores scores and the journal from localStorage; live board state is discarded.
 
 ## Server / client
 
