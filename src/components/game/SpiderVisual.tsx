@@ -5,7 +5,7 @@ import { GameState, PowerUpType } from "@/lib/types/game";
 import { GAME_CONFIG, POWER_UP_CONFIG } from "@/lib/constants/gameConfig";
 import { PixelSpider } from "./PixelSpider";
 
-const spriteSize = 80;
+const spriteSize = GAME_CONFIG.spider.spriteSize * GAME_CONFIG.spider.scale;
 
 interface SpiderVisualProps {
   gameState: GameState;
@@ -29,7 +29,7 @@ export const SpiderVisual = memo(function SpiderVisual({
   isMoving,
 }: SpiderVisualProps) {
   const { position, velocity, isZipping, accent, combo } = gameState;
-  const size = GAME_CONFIG.spider.spriteSize * GAME_CONFIG.spider.scale;
+  const size = spriteSize;
   const pose = `translate(-50%, -50%) scale(${scale.x}, ${scale.y}) rotate(${rotation}deg)`;
   const glow = [
     isZipping && "drop-shadow(0 0 8px #64c8ff)",
@@ -103,7 +103,7 @@ export const SpiderVisual = memo(function SpiderVisual({
         className="absolute rounded-full pointer-events-none"
         style={{
           left: gameState.position.x,
-          bottom: GAME_CONFIG.physics.groundHeight - 8,
+          bottom: GAME_CONFIG.physics.groundHeight - 32,
           width: size * 0.8 * shadowScale,
           height: size * 0.2 * shadowScale,
           transform: 'translateX(-50%)',

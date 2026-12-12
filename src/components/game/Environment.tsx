@@ -3,6 +3,7 @@
 import { memo, useEffect, useRef } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { fireflies, stars } from "./environmentData";
+import Landmarks from "./Landmarks";
 import styles from "./Environment.module.css";
 
 interface EnvironmentProps {
@@ -12,6 +13,7 @@ interface EnvironmentProps {
 const Environment = memo(function Environment({ dimensions }: EnvironmentProps) {
   const scene = useRef<HTMLDivElement>(null);
   const menu = useGameStore((state) => state.gameState.gamePhase === "menu");
+  const forest = useGameStore(s => s.journal.forest);
   const { width, height } = dimensions;
 
   // Move the painted layers without re-rendering the scene on every game tick.
@@ -41,6 +43,7 @@ const Environment = memo(function Environment({ dimensions }: EnvironmentProps) 
       {stars.map(({ id, style }) => <i key={id} className={styles.star} style={style} />)}
       <div className={styles.moon} />
       <div className={styles.peaks} />
+      <Landmarks forest={forest} />
       <div className={styles.mist} />
       <div className={styles.pines} />
       <div className={styles.boughs} />

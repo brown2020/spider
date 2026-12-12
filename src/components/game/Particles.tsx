@@ -261,7 +261,6 @@ export const ScorePopups = memo(function ScorePopups({
               >
                 <span className="inline-flex items-center gap-1">
                   <span>×{popup.combo}</span>
-                  <span className="text-yellow-400">🔥</span>
                   <span>COMBO</span>
                 </span>
               </div>

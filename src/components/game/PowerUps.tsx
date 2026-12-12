@@ -38,6 +38,9 @@ const PowerUps = memo(function PowerUps({ powerUps }: PowerUpsProps) {
               color: config.color,
             }}
           >
+            <span className="absolute top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-indigo-950 px-2 py-1 text-xs font-bold text-white">
+              {config.name}
+            </span>
             {/* Outer glow ring */}
             <div
               className="absolute rounded-full"
